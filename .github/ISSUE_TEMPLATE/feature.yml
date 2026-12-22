@@ -1,0 +1,23 @@
+name: Feature request
+description: Propose a scoped adapter or documentation improvement.
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem and use case
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior
+      description: Explain contract impact, IBM service assumptions, and alternatives.
+    validations:
+      required: true
+  - type: checkboxes
+    id: safety
+    attributes:
+      label: Data handling
+      options:
+        - label: This request contains no credentials, secret values, or customer data.
+          required: true
