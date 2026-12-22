@@ -48,7 +48,7 @@ dev = [
 packages = ["src/orbit_secrets_ibm"]
 
 [tool.hatch.build.targets.sdist]
-exclude = ["/.github", "/scripts", "/tests"]
+exclude = ["/.github", "/orbit-secrets", "/scripts", "/tests"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
