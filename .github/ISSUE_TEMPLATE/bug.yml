@@ -1,0 +1,26 @@
+name: Bug report
+description: Report a reproducible issue in Orbit Secrets IBM.
+body:
+  - type: markdown
+    attributes:
+      value: Do not include API keys, IAM tokens, secret values, raw provider bodies, or customer data.
+  - type: input
+    id: version
+    attributes:
+      label: Adapter and Python versions
+      placeholder: orbit-secrets-ibm 0.1.0a1, Python 3.12
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected and actual behavior
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Safe reproduction
+      description: Use synthetic IDs and fake responses. Never paste credentials or real secret data.
+    validations:
+      required: true
