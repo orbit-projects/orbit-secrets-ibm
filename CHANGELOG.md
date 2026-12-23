@@ -9,3 +9,4 @@ All notable changes to Orbit Secrets IBM are documented here.
 - Added an asynchronous IBM Cloud Secrets Manager adapter for Orbit's secret provider contract.
 - Added bounded, sanitized arbitrary-secret reads, IBM IAM token handling, lifecycle management,
   package checks, and open-source development and security guidance.
+- Documented the supported Python 3.11–3.14 range.

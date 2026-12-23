@@ -8,6 +8,7 @@ bytes with its immutable IBM version ID.
 **Status:** unpublished alpha. Unit tests use deterministic fake HTTP responses. No live IBM Cloud
 account, credentials, hosted CI, production support, or release readiness is implied until its
 corresponding evidence is recorded.
+The adapter supports Python 3.11 through 3.14; review the [changelog](CHANGELOG.md) when upgrading.
 
 ## Install
 
