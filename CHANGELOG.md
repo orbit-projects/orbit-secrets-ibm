@@ -2,6 +2,10 @@
 
 All notable changes to Orbit Secrets IBM are documented here.
 
+## Unreleased
+
+- Verify wheel and source distribution installation and imports in CI.
+
 ## [0.1.0a1] - Unreleased
 
 ### Added
