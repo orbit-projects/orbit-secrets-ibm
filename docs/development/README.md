@@ -43,6 +43,11 @@ credentials, and unrelated files. CI inspects wheel and source archive contents 
 
 ## Release readiness
 
+CI installs the built wheel and source distribution into separate temporary targets without
+resolving dependencies, then verifies imports come from each installed archive. The existing
+package-content inspection remains in place. These checks do not establish installation against
+independently published dependency releases.
+
 Before publishing a release, verify the candidate revision and every built artifact:
 
 - Require hosted Python 3.11–3.14 quality jobs, dependency audit, wheel/source builds, and package

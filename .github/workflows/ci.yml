@@ -46,3 +46,10 @@ jobs:
       - run: python -m pip_audit --skip-editable --progress-spinner off
       - run: python -m build
       - run: python scripts/check_package.py dist
+      - name: Install and import built archives
+        run: |
+          python -m pip install --no-deps --target "$RUNNER_TEMP/orbit-secrets-ibm-wheel" dist/*.whl
+          python -m pip install --no-deps --target "$RUNNER_TEMP/orbit-secrets-ibm-sdist" dist/*.tar.gz
+          cd "$RUNNER_TEMP"
+          PYTHONPATH="$RUNNER_TEMP/orbit-secrets-ibm-wheel" python -c 'import os; from pathlib import Path; import orbit_secrets_ibm; assert Path(orbit_secrets_ibm.__file__).resolve().is_relative_to(Path(os.environ["PYTHONPATH"]).resolve())'
+          PYTHONPATH="$RUNNER_TEMP/orbit-secrets-ibm-sdist" python -c 'import os; from pathlib import Path; import orbit_secrets_ibm; assert Path(orbit_secrets_ibm.__file__).resolve().is_relative_to(Path(os.environ["PYTHONPATH"]).resolve())'
