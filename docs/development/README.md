@@ -40,3 +40,25 @@ changes. Keep live integration checks opt-in and use an isolated account with sy
 The release artifact must contain the typed marker and public module, declare the supported Python
 range and only the runtime dependencies used, and exclude source control, caches, test fixtures,
 credentials, and unrelated files. CI inspects wheel and source archive contents before release.
+
+## Release readiness
+
+Before publishing a release, verify the candidate revision and every built artifact:
+
+- Require hosted Python 3.11–3.14 quality jobs, dependency audit, wheel/source builds, and package
+  inspection to pass on the release commit. Confirm the archive contains the expected module and
+  typed marker and excludes test data and local configuration.
+- Review the supported `httpx` and `pydantic` ranges against request signing, async transport, and
+  secret configuration behavior. Keep compatibility evidence and dependency bounds aligned.
+- Preserve fake HTTP coverage for IAM token exchange and expiry, arbitrary-secret reads by UUID,
+  version aliases, UTF-8 value bounds, sanitized provider errors, retries, cancellation, bounded
+  concurrency, and client shutdown. Fake responses do not prove IBM service compatibility.
+- Verify workload identity or service-ID guidance, narrowly scoped
+  `secrets-manager.secret-version.read` permission, HTTPS endpoint validation, and protection of
+  IAM tokens and API keys. Review the trusted-configuration boundary for custom private endpoints.
+- Confirm alpha status, supported Python versions, changelog, README, and the artifact inspection
+  script agree. Do not describe unsupported secret types or write/rotation operations as available.
+
+Optional IBM validation must use an isolated non-production account and synthetic arbitrary secret
+with read-only access. Record the account/region and SDK evidence without storing keys, tokens, or
+secret values in CI output or release materials.
