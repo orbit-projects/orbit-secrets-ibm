@@ -13,7 +13,8 @@ The adapter supports Python 3.11 through 3.14; review the [changelog](CHANGELOG.
 ## Install
 
 ```bash
-python -m pip install orbit-secrets orbit-secrets-ibm
+# Run from the Orbit workspace root after checking out these sibling repositories.
+python -m pip install -e ./orbit-secrets -e ./orbit-secrets-ibm
 ```
 
 ## Resolve a secret
