@@ -168,7 +168,7 @@ class IBMSecretsProvider:
                 ) as response:
                     if response.status_code in (401, 403):
                         raise SecretAccessDeniedError()
-                    if response.status_code == 429 or response.status_code >= 500:
+                    if response.status_code in (408, 429) or response.status_code >= 500:
                         raise SecretUnavailableError()
                     if not 200 <= response.status_code < 300:
                         raise SecretOperationError("identity-failed")
@@ -258,7 +258,7 @@ class IBMSecretsProvider:
                             if reference.version is not None:
                                 raise SecretVersionNotFoundError()
                             raise SecretNotFoundError()
-                        if response.status_code == 429 or response.status_code >= 500:
+                        if response.status_code in (408, 429) or response.status_code >= 500:
                             raise SecretUnavailableError()
                         if not 200 <= response.status_code < 300:
                             raise SecretOperationError("provider-rejected-request")

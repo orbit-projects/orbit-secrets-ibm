@@ -163,6 +163,7 @@ async def test_explicit_version_and_refresh_are_fresh_reads_with_token_reuse() -
         (404, SecretReference(name=SECRET_ID, version=VERSION_ID), SecretVersionNotFoundError),
         (410, SecretReference(name=SECRET_ID), SecretNotFoundError),
         (410, SecretReference(name=SECRET_ID, version=VERSION_ID), SecretVersionNotFoundError),
+        (408, SecretReference(name=SECRET_ID), SecretUnavailableError),
         (429, SecretReference(name=SECRET_ID), SecretUnavailableError),
         (503, SecretReference(name=SECRET_ID), SecretUnavailableError),
     ],
@@ -289,6 +290,21 @@ async def test_iam_permission_errors_are_normalized(status: int) -> None:
         await provider.resolve(SecretReference(name=SECRET_ID))
 
     assert "api key contents" not in str(captured.value)
+    await provider.aclose()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("status", [408, 429, 503])
+async def test_iam_transient_http_statuses_are_retryable(status: int) -> None:
+    client = FakeClient(token=Response(status, {"message": "provider response must not leak"}))
+    provider = make_provider(client)
+
+    with pytest.raises(SecretUnavailableError) as captured:
+        await provider.resolve(SecretReference(name=SECRET_ID))
+
+    assert captured.value.retryable
+    assert "provider response must not leak" not in str(captured.value)
+    assert not client.gets
     await provider.aclose()
 
 
