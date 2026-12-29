@@ -8,8 +8,10 @@ and IBM API behavior here.
 Use Python 3.11 through 3.14. Check out `orbit-secrets` as a sibling, then install this project
 and its development tools:
 
+Install `orbit-secrets` from the package source configured for development. Then install this project and its development tools:
+
 ```bash
-python -m pip install -e ../orbit-secrets -e '.[dev]'
+python -m pip install -e '.[dev]'
 ```
 
 Run the local quality and packaging checks from this repository:

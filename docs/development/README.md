@@ -6,7 +6,6 @@ Use Python 3.11 through 3.14. Install the sibling `orbit-secrets` contract first
 development validates the package against the checkout rather than an unrelated release:
 
 ```bash
-python -m pip install -e ../orbit-secrets
 python -m pip install -e '.[dev]'
 ```
 

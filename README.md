@@ -5,17 +5,12 @@
 The adapter reads IBM arbitrary secrets by secret ID and returns the resolved value as bounded
 bytes with its immutable IBM version ID.
 
-**Status:** unpublished alpha. Unit tests use deterministic fake HTTP responses. No live IBM Cloud
-account, credentials, hosted CI, production support, or release readiness is implied until its
-corresponding evidence is recorded.
+**Status:** pre-stable. The provider uses the documented IBM Secrets Manager API; deterministic tests use fake HTTP responses. Live-provider behavior remains owner verification.
 The adapter supports Python 3.11 through 3.14; review the [changelog](CHANGELOG.md) when upgrading.
 
 ## Install
 
-```bash
-# Run from the Orbit workspace root after checking out these sibling repositories.
-python -m pip install -e ./orbit-secrets -e ./orbit-secrets-ibm
-```
+Install this adapter and `orbit-secrets` from the package sources configured for your application.
 
 ## Resolve a secret
 
@@ -74,8 +69,10 @@ them. See [security](docs/security/overview.md) for the full trust boundary and 
 Read the [architecture](docs/architecture/overview.md), [operations](docs/operations/README.md),
 [security](docs/security/overview.md), and [development](docs/development/README.md) guides.
 
+Install `orbit-secrets` from the package source configured for development, then run the checks below.
+
 ```bash
-python -m pip install -e ../orbit-secrets -e '.[dev]'
+python -m pip install -e '.[dev]'
 pytest --cov=orbit_secrets_ibm --cov-report=term-missing
 ruff check src tests
 ruff format --check src tests
