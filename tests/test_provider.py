@@ -267,7 +267,7 @@ async def test_iam_permission_errors_are_normalized(status: int) -> None:
         ("bearer-test", True),
         ("bearer-test", 0),
         ("bearer-test", 86_401),
-        ("bearer-test", 10**1_000),
+        pytest.param("bearer-test", 10**1_000, id="oversized-expiry"),
     ],
 )
 async def test_invalid_iam_token_bounds_are_rejected(access_token: str, expires_in: object) -> None:
