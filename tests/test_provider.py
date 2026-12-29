@@ -254,9 +254,7 @@ async def test_secret_response_without_content_length_is_capped_while_streaming(
 async def test_iam_response_without_content_length_is_capped_while_streaming() -> None:
     from orbit_secrets_ibm.provider import _MAX_IAM_RESPONSE_BYTES
 
-    client = FakeClient(
-        token=Response(200, raw_body=b"x" * (_MAX_IAM_RESPONSE_BYTES + 1))
-    )
+    client = FakeClient(token=Response(200, raw_body=b"x" * (_MAX_IAM_RESPONSE_BYTES + 1)))
     provider = make_provider(client)
 
     with pytest.raises(SecretOperationError) as captured:
