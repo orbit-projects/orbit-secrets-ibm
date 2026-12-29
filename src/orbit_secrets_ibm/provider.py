@@ -42,6 +42,8 @@ from orbit_secrets_ibm.config import IBMSecretsConfig
 
 _RESOURCE_ID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\Z", re.I)
 _VERSION_ALIAS = frozenset({"current", "previous"})
+_MAX_ACCESS_TOKEN_LENGTH = 16_384
+_MAX_ACCESS_TOKEN_LIFETIME_SECONDS = 86_400
 
 
 class _HTTPResponse(Protocol):
@@ -183,10 +185,11 @@ class IBMSecretsProvider:
             expires_in = payload.get("expires_in")
             if (
                 not isinstance(token, str)
-                or not token
+                or not 1 <= len(token) <= _MAX_ACCESS_TOKEN_LENGTH
+                or any(ord(character) < 33 or ord(character) > 126 for character in token)
                 or isinstance(expires_in, bool)
                 or not isinstance(expires_in, int)
-                or expires_in <= 0
+                or not 1 <= expires_in <= _MAX_ACCESS_TOKEN_LIFETIME_SECONDS
             ):
                 raise SecretOperationError("invalid-identity-response")
             self._access_token = token

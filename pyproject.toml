@@ -55,6 +55,7 @@ asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 addopts = "-ra --strict-markers"
 testpaths = ["tests"]
+markers = ["live: requires an isolated non-production IBM Secrets Manager instance"]
 
 [tool.ruff]
 line-length = 100

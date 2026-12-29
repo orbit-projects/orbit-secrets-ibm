@@ -66,3 +66,14 @@ Before publishing a release, verify the candidate revision and every built artif
 Optional IBM validation must use an isolated non-production account and synthetic arbitrary secret
 with read-only access. Record the account/region and SDK evidence without storing keys, tokens, or
 secret values in CI output or release materials.
+
+To exercise the real HTTPX transport, set `ORBIT_IBM_SECRETS_SERVICE_URL`, `ORBIT_IBM_SECRET_ID`,
+and `IBMCLOUD_API_KEY` for that non-production resource. Set `ORBIT_IBM_SECRET_VERSION` to a version
+UUID to test an explicit version; omit it to read the current version. Then run:
+
+```bash
+python -m pytest -m live tests/integration/test_ibm_live.py
+```
+
+The test checks the returned version and payload size only. It does not print or compare the secret
+contents.
