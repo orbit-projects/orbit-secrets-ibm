@@ -278,9 +278,10 @@ async def test_invalid_iam_token_bounds_are_rejected(
     )
     provider = make_provider(client)
 
-    with pytest.raises(SecretOperationError, match="invalid-identity-response"):
+    with pytest.raises(SecretOperationError) as captured:
         await provider.resolve(SecretReference(name=SECRET_ID))
 
+    assert captured.value.code == "invalid-identity-response"
     assert not client.gets
     assert provider._access_token is None
     await provider.aclose()
