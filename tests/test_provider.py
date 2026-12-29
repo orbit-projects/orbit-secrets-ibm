@@ -270,9 +270,7 @@ async def test_iam_permission_errors_are_normalized(status: int) -> None:
         ("bearer-test", 10**1_000),
     ],
 )
-async def test_invalid_iam_token_bounds_are_rejected(
-    access_token: str, expires_in: object
-) -> None:
+async def test_invalid_iam_token_bounds_are_rejected(access_token: str, expires_in: object) -> None:
     client = FakeClient(
         token=Response(200, {"access_token": access_token, "expires_in": expires_in})
     )
