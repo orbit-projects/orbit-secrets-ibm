@@ -8,8 +8,7 @@ reporting flow. Include affected versions, a concise impact description, and saf
 details. Do not include live credentials, secret values, or customer data.
 
 Maintainers will acknowledge reports, assess impact, coordinate a fix, and publish an advisory
-when disclosure is appropriate. The adapter is currently an unpublished alpha and has no declared
-support window yet.
+when disclosure is appropriate. This adapter is alpha and has no declared support window yet.
 
 ## Security boundaries
 
