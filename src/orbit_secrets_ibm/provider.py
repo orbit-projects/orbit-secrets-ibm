@@ -16,11 +16,12 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import re
 import time
 from collections.abc import AsyncIterator, Callable, Mapping
-from contextlib import asynccontextmanager
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from typing import Any, Protocol, cast
 from urllib.parse import quote
 
@@ -44,26 +45,27 @@ _RESOURCE_ID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9
 _VERSION_ALIAS = frozenset({"current", "previous"})
 _MAX_ACCESS_TOKEN_LENGTH = 16_384
 _MAX_ACCESS_TOKEN_LIFETIME_SECONDS = 86_400
+_MAX_IAM_RESPONSE_BYTES = 65_536
+_MAX_SECRET_RESPONSE_BYTES = MAX_SECRET_BYTES * 6 + 65_536
 
 
 class _HTTPResponse(Protocol):
-    """Minimal successful/error response interface needed by the provider."""
+    """Streaming response interface used to cap provider data before buffering it."""
 
     status_code: int
     headers: Mapping[str, str]
 
-    def json(self) -> Any:
-        """Decode one JSON response body."""
+    def aiter_bytes(self) -> AsyncIterator[bytes]:
+        """Yield decoded response bytes without buffering the full response."""
 
 
 class _HTTPClient(Protocol):
     """Async transport contract used by the provider and deterministic tests."""
 
-    async def post(self, url: str, **kwargs: Any) -> _HTTPResponse:
-        """Send an IAM token request."""
-
-    async def get(self, url: str, **kwargs: Any) -> _HTTPResponse:
-        """Read one IBM secret version."""
+    def stream(
+        self, method: str, url: str, **kwargs: Any
+    ) -> AbstractAsyncContextManager[_HTTPResponse]:
+        """Open a streamed IAM or secret request."""
 
     async def aclose(self) -> None:
         """Close the owned HTTP transport."""
@@ -154,7 +156,8 @@ class IBMSecretsProvider:
             if not api_key or not api_key.strip():
                 raise SecretConfigurationError()
             try:
-                response = await client.post(
+                async with client.stream(
+                    "POST",
                     self.config.iam_url,
                     data={
                         "grant_type": "urn:ibm:params:oauth:grant-type:apikey",
@@ -162,23 +165,24 @@ class IBMSecretsProvider:
                     },
                     headers={"Accept": "application/json"},
                     timeout=self.config.request_timeout_seconds,
-                )
+                ) as response:
+                    if response.status_code in (401, 403):
+                        raise SecretAccessDeniedError()
+                    if response.status_code == 429 or response.status_code >= 500:
+                        raise SecretUnavailableError()
+                    if not 200 <= response.status_code < 300:
+                        raise SecretOperationError("identity-failed")
+                    payload = await _read_json(
+                        response,
+                        _MAX_IAM_RESPONSE_BYTES,
+                        error_code="invalid-identity-response",
+                    )
             except asyncio.CancelledError:
                 raise
             except httpx.TimeoutException:
                 raise SecretUnavailableError() from None
             except httpx.HTTPError:
                 raise SecretUnavailableError() from None
-            if response.status_code in (401, 403):
-                raise SecretAccessDeniedError()
-            if response.status_code == 429 or response.status_code >= 500:
-                raise SecretUnavailableError()
-            if not 200 <= response.status_code < 300:
-                raise SecretOperationError("identity-failed")
-            try:
-                payload = response.json()
-            except (TypeError, ValueError):
-                raise SecretOperationError("invalid-identity-response") from None
             if not isinstance(payload, Mapping):
                 raise SecretOperationError("invalid-identity-response")
             token = payload.get("access_token")
@@ -235,14 +239,31 @@ class IBMSecretsProvider:
             async with asyncio.timeout(self.config.request_timeout_seconds):
                 async with self._use_client() as client:
                     token = await self._get_access_token(client)
-                    response = await client.get(
+                    async with client.stream(
+                        "GET",
                         url,
                         headers={
                             "Accept": "application/json",
                             "Authorization": f"Bearer {token}",
                         },
                         timeout=self.config.request_timeout_seconds,
-                    )
+                    ) as response:
+                        if response.status_code in (401, 403):
+                            raise SecretAccessDeniedError()
+                        if response.status_code == 404:
+                            if reference.version is None:
+                                raise SecretNotFoundError()
+                            raise SecretVersionNotFoundError()
+                        if response.status_code == 410:
+                            if reference.version is not None:
+                                raise SecretVersionNotFoundError()
+                            raise SecretNotFoundError()
+                        if response.status_code == 429 or response.status_code >= 500:
+                            raise SecretUnavailableError()
+                        if not 200 <= response.status_code < 300:
+                            raise SecretOperationError("provider-rejected-request")
+                        payload = await _read_json(response, _MAX_SECRET_RESPONSE_BYTES)
+                        return _decode_response(payload)
         except asyncio.CancelledError:
             raise
         except TimeoutError:
@@ -251,22 +272,6 @@ class IBMSecretsProvider:
             raise SecretUnavailableError() from None
         except httpx.HTTPError:
             raise SecretUnavailableError() from None
-
-        if response.status_code in (401, 403):
-            raise SecretAccessDeniedError()
-        if response.status_code == 404:
-            if reference.version is None:
-                raise SecretNotFoundError()
-            raise SecretVersionNotFoundError()
-        if response.status_code == 410:
-            if reference.version is not None:
-                raise SecretVersionNotFoundError()
-            raise SecretNotFoundError()
-        if response.status_code == 429 or response.status_code >= 500:
-            raise SecretUnavailableError()
-        if not 200 <= response.status_code < 300:
-            raise SecretOperationError("provider-rejected-request")
-        return _decode_response(response)
 
     async def refresh(self, reference: SecretReference) -> SecretValue:
         """Perform another provider read, preserving any explicitly requested version."""
@@ -302,17 +307,37 @@ class IBMSecretsProvider:
         await self.aclose()
 
 
-def _decode_response(response: _HTTPResponse) -> SecretValue:
-    """Validate and bound an IBM version response without retaining unrelated fields."""
+async def _read_json(
+    response: _HTTPResponse,
+    maximum_bytes: int,
+    *,
+    error_code: str = "invalid-provider-response",
+) -> Any:
+    """Decode JSON only after enforcing a strict streamed response-byte limit."""
     content_length = response.headers.get("content-length")
     if content_length is not None:
         try:
-            if int(content_length) > MAX_SECRET_BYTES + 65_536:
-                raise SecretOperationError("invalid-provider-response")
-        except ValueError:
-            raise SecretOperationError("invalid-provider-response") from None
+            declared_length = int(content_length)
+        except (TypeError, ValueError):
+            raise SecretOperationError(error_code) from None
+        if not 0 <= declared_length <= maximum_bytes:
+            raise SecretOperationError(error_code)
+    body = bytearray()
     try:
-        payload = response.json()
+        async for chunk in response.aiter_bytes():
+            if not isinstance(chunk, bytes) or len(body) + len(chunk) > maximum_bytes:
+                raise SecretOperationError(error_code)
+            body.extend(chunk)
+        return json.loads(body)
+    except SecretOperationError:
+        raise
+    except (TypeError, ValueError, UnicodeError):
+        raise SecretOperationError(error_code) from None
+
+
+def _decode_response(payload: Any) -> SecretValue:
+    """Validate an already-bounded IBM version response without retaining unrelated fields."""
+    try:
         if not isinstance(payload, Mapping):
             raise ValueError
         if (

@@ -16,7 +16,9 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from collections.abc import Mapping
+from contextlib import asynccontextmanager
 from typing import Any
 
 import httpx
@@ -41,7 +43,7 @@ ENDPOINT = "https://instance.secrets-manager.example"
 
 
 class Response:
-    """Small fake response with the same surface as an HTTPX response."""
+    """Small streamed response with the same surface used by the adapter."""
 
     def __init__(
         self,
@@ -49,16 +51,22 @@ class Response:
         payload: Any = None,
         *,
         headers: Mapping[str, str] | None = None,
+        raw_body: bytes | None = None,
     ) -> None:
         self.status_code = status_code
         self.payload = payload
         self.headers = headers or {}
+        self.raw_body = raw_body
 
-    def json(self) -> Any:
-        """Return the configured payload or simulate invalid JSON."""
+    async def aiter_bytes(self):
+        """Yield response bytes in bounded chunks or simulate a transport failure."""
         if isinstance(self.payload, Exception):
             raise self.payload
-        return self.payload
+        body = self.raw_body
+        if body is None:
+            body = json.dumps(self.payload).encode()
+        for offset in range(0, len(body), 65_536):
+            yield body[offset : offset + 65_536]
 
 
 class FakeClient:
@@ -71,20 +79,18 @@ class FakeClient:
         self.gets: list[tuple[str, dict[str, Any]]] = []
         self.closed = False
 
-    async def post(self, url: str, **kwargs: Any) -> Response:
-        """Return the configured IAM token response."""
-        self.posts.append((url, kwargs))
-        if isinstance(self.token, Exception):
-            raise self.token
-        return self.token
-
-    async def get(self, url: str, **kwargs: Any) -> Response:
-        """Return the next secret response."""
-        self.gets.append((url, kwargs))
-        result = self.secrets.pop(0)
-        if isinstance(result, Exception):
-            raise result
-        return result
+    @asynccontextmanager
+    async def stream(self, method: str, url: str, **kwargs: Any):
+        """Yield the next queued response and record request metadata."""
+        if method == "POST":
+            self.posts.append((url, kwargs))
+            response = self.token
+        else:
+            self.gets.append((url, kwargs))
+            response = self.secrets.pop(0)
+        if isinstance(response, Exception):
+            raise response
+        yield response
 
     async def aclose(self) -> None:
         """Record that provider-owned transport was closed."""
@@ -230,6 +236,36 @@ async def test_invalid_or_unsupported_response_is_sanitized(response: Response) 
 
 
 @pytest.mark.asyncio
+async def test_secret_response_without_content_length_is_capped_while_streaming() -> None:
+    from orbit_secrets_ibm.provider import _MAX_SECRET_RESPONSE_BYTES
+
+    client = FakeClient()
+    client.secrets.append(Response(200, raw_body=b"x" * (_MAX_SECRET_RESPONSE_BYTES + 1)))
+    provider = make_provider(client)
+
+    with pytest.raises(SecretOperationError) as captured:
+        await provider.resolve(SecretReference(name=SECRET_ID))
+
+    assert captured.value.code == "invalid-provider-response"
+    await provider.aclose()
+
+
+@pytest.mark.asyncio
+async def test_iam_response_without_content_length_is_capped_while_streaming() -> None:
+    from orbit_secrets_ibm.provider import _MAX_IAM_RESPONSE_BYTES
+
+    client = FakeClient(token=Response(200, raw_body=b"x" * (_MAX_IAM_RESPONSE_BYTES + 1)))
+    provider = make_provider(client)
+
+    with pytest.raises(SecretOperationError) as captured:
+        await provider.resolve(SecretReference(name=SECRET_ID))
+
+    assert captured.value.code == "invalid-identity-response"
+    assert not client.gets
+    await provider.aclose()
+
+
+@pytest.mark.asyncio
 async def test_transport_timeout_maps_to_retryable_error() -> None:
     client = FakeClient()
     client.secrets.append(httpx.ReadTimeout("secret text must not leak"))
@@ -307,12 +343,17 @@ async def test_cancellation_propagates_and_close_drains_active_read() -> None:
     release = asyncio.Event()
 
     class BlockingClient(FakeClient):
-        async def get(self, url: str, **kwargs: Any) -> Response:
+        @asynccontextmanager
+        async def stream(self, method: str, url: str, **kwargs: Any):
             """Block one active request until the test allows it to finish."""
-            self.gets.append((url, kwargs))
-            started.set()
-            await release.wait()
-            return arbitrary()
+            if method == "GET":
+                self.gets.append((url, kwargs))
+                started.set()
+                await release.wait()
+                yield arbitrary()
+                return
+            async with super().stream(method, url, **kwargs) as response:
+                yield response
 
     client = BlockingClient()
     provider = make_provider(client)
@@ -331,10 +372,14 @@ async def test_cancellation_propagates_and_close_drains_active_read() -> None:
     assert client.closed
 
     class CanceledClient(FakeClient):
-        async def get(self, url: str, **kwargs: Any) -> Response:
+        @asynccontextmanager
+        async def stream(self, method: str, url: str, **kwargs: Any):
             """Simulate cancellation by the active HTTP operation."""
-            self.gets.append((url, kwargs))
-            raise asyncio.CancelledError
+            if method == "GET":
+                self.gets.append((url, kwargs))
+                raise asyncio.CancelledError
+            async with super().stream(method, url, **kwargs) as response:
+                yield response
 
     canceled_client = CanceledClient()
     canceled_provider = make_provider(canceled_client)
