@@ -257,6 +257,36 @@ async def test_iam_permission_errors_are_normalized(status: int) -> None:
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("access_token", "expires_in"),
+    [
+        ("", 3600),
+        ("token with whitespace", 3600),
+        ("token\nvalue", 3600),
+        ("t" * 16_385, 3600),
+        ("bearer-test", True),
+        ("bearer-test", 0),
+        ("bearer-test", 86_401),
+        ("bearer-test", 10**1_000),
+    ],
+)
+async def test_invalid_iam_token_bounds_are_rejected(
+    access_token: str, expires_in: object
+) -> None:
+    client = FakeClient(
+        token=Response(200, {"access_token": access_token, "expires_in": expires_in})
+    )
+    provider = make_provider(client)
+
+    with pytest.raises(SecretOperationError, match="invalid-identity-response"):
+        await provider.resolve(SecretReference(name=SECRET_ID))
+
+    assert not client.gets
+    assert provider._access_token is None
+    await provider.aclose()
+
+
+@pytest.mark.asyncio
 async def test_missing_api_key_fails_before_network(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("IBMCLOUD_API_KEY", raising=False)
     client = FakeClient()
